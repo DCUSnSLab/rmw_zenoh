@@ -67,6 +67,14 @@ if(BUILD_TESTING)
     rcpputils::rcpputils
     ${test_msgs_TARGETS}
   )
+
+  ament_add_ros_isolated_gtest(test_deserialize_out_of_bounds
+    test/test_deserialize_out_of_bounds.cpp
+    ENV RMW_IMPLEMENTATION=rmw_zenoh_cpp)
+  target_link_libraries(test_deserialize_out_of_bounds
+    rclcpp::rclcpp
+    ${test_msgs_TARGETS}
+  )
 endif()
 
 ament_package()
