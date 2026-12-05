@@ -25,6 +25,7 @@
 
 #include "logging_macros.hpp"
 
+#include <ament_index_cpp/get_package_prefix.hpp>  /* for PackageNotFoundError */
 #include <ament_index_cpp/get_package_share_directory.hpp>
 #include <rmw/impl/cpp/macros.hpp>
 
@@ -119,9 +120,16 @@ std::optional<zenoh::Config> get_z_config(const ConfigurableEntity & entity)
     return std::nullopt;
   }
   // Get the absolute path to the default configuration file.
-  static const std::string path_to_config_folder =
-    ament_index_cpp::get_package_share_directory("rmw_zenoh_cpp") + "/config/";
-  const std::string default_config_path = path_to_config_folder + envar_map_it->second.second;
+  std::string default_config_path;
+  try {
+    default_config_path = ament_index_cpp::get_package_share_directory("rmw_zenoh_cpp") +
+      "/config/" + envar_map_it->second.second;
+  } catch (const ament_index_cpp::PackageNotFoundError & e) {
+    RMW_ZENOH_LOG_WARN_NAMED(
+      "rmw_zenoh_cpp",
+      "Failed to find rmw_zenoh_cpp package in ament_index (%s). "
+      "Relying on 'ZENOH_*_CONFIG_URI' ENV vars.", e.what());
+  }
 
   return _get_z_config(envar_map_it->second.first, default_config_path.c_str());
 }
