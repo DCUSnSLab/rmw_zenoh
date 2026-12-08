@@ -25,7 +25,6 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 
 #include <zenoh.hxx>
 
@@ -33,6 +32,7 @@
 #include "liveliness_utils.hpp"
 #include "message_type_support.hpp"
 #include "service_type_support.hpp"
+#include "rmw_wait_set_data.hpp"
 #include "type_support_common.hpp"
 #include "zenoh_utils.hpp"
 
@@ -140,7 +140,7 @@ private:
   std::deque<std::unique_ptr<rmw_zenoh_cpp::ZenohReply>> reply_queue_;
   // Wait set data. Guarded by mutex_, also while notifying: detach takes mutex_, so the
   // wait set outlives the notification.
-  std::unordered_set<rmw_wait_set_data_t *> wait_set_data_;
+  WaitSetDataList wait_set_data_;
   // Data callback manager. It runs user code, so never call it with mutex_ held.
   DataCallbackManager data_callback_mgr_;
   // Sequence number for queries.

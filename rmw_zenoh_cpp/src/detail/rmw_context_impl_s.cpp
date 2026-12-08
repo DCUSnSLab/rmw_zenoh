@@ -14,10 +14,16 @@
 
 #include "rmw_context_impl_s.hpp"
 
+#include <sys/un.h>
+#include <unistd.h>
+
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -37,6 +43,45 @@
 #include "logging_macros.hpp"
 #include "rmw_node_data.hpp"
 #include "zenoh_config.hpp"
+
+namespace
+{
+// With the default listen endpoint, peers on this host also listen on a Unix domain socket,
+// listed first, so that they connect to each other through it and skip the TCP/IP stack.
+// A peer that cannot open the socket (another host, user or container) uses TCP; zenoh
+// checks the peer id on connect.
+void add_unix_socket_listener(zenoh::Config & config)
+{
+  zenoh::ZResult result;
+  std::string mode = config.get("mode", &result);
+  if (result != Z_OK || mode != "\"peer\"") {
+    return;
+  }
+  std::string listen = config.get("listen/endpoints", &result);
+  if (result != Z_OK) {
+    return;
+  }
+  listen.erase(
+    std::remove_if(
+      listen.begin(), listen.end(),
+      [](unsigned char c) {return std::isspace(c);}), listen.end());
+  if (listen != "[\"tcp/localhost:0\"]") {
+    return;
+  }
+  static std::atomic<unsigned int> count{0};
+  const char * dir = std::getenv("XDG_RUNTIME_DIR");
+  const std::string path = std::string(dir != nullptr && dir[0] != '\0' ? dir : "/tmp") +
+    "/rmw_zenoh_" + std::to_string(getpid()) + "_" + std::to_string(count++) + ".sock";
+  if (path.size() >= sizeof(sockaddr_un::sun_path)) {
+    return;
+  }
+  config.insert_json5(
+    "listen/endpoints", "[\"unixsock-stream/" + path + "\", \"tcp/localhost:0\"]", &result);
+}
+
+constexpr char kDefaultZenohRuntime[] =
+  "(rx: (handover: app), acc: (handover: app), net: (handover: app), app: (worker_threads: 2))";
+}  // namespace
 
 #include "rcpputils/scope_exit.hpp"
 #include "rmw/error_handling.h"
@@ -276,6 +321,12 @@ private:
     nodes_({}),
     liveliness_keyexpr_(rmw_zenoh_cpp::liveliness::subscription_token(domain_id))
   {
+    // zenoh reads ZENOH_RUNTIME once, when it creates its runtimes at the first session. By
+    // default a received batch is read on the acceptor or connector runtime and handed to the rx
+    // runtime, one more thread wakeup per message before the executor is woken. Run them on one
+    // runtime unless the user set ZENOH_RUNTIME.
+    setenv("ZENOH_RUNTIME", kDefaultZenohRuntime, 0);
+
     // Initialize the zenoh configuration.
     std::optional<zenoh::Config> config = rmw_zenoh_cpp::get_z_config(
       rmw_zenoh_cpp::ConfigurableEntity::Session);
@@ -307,6 +358,8 @@ private:
           CONFIG_KEY_SHM_THRESHOLD_SIZE,
           std::to_string(shm_threshold.value()));
       }
+
+      add_unix_socket_listener(config.value());
     }
 
     zenoh::ZResult result;

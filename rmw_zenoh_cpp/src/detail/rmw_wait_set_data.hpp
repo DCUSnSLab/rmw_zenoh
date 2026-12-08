@@ -15,8 +15,10 @@
 #ifndef DETAIL__RMW_WAIT_SET_DATA_HPP_
 #define DETAIL__RMW_WAIT_SET_DATA_HPP_
 
+#include <algorithm>
 #include <condition_variable>
 #include <mutex>
+#include <vector>
 
 #include "rmw/rmw.h"
 
@@ -54,6 +56,37 @@ struct rmw_wait_set_data_t
   bool triggered{false};
 
   rmw_context_t * context;
+};
+
+/// The wait sets an entity is attached to.
+/// rmw_wait() attaches and detaches every entity on each call, so this keeps its capacity
+/// instead of allocating a node per attach. An entity is usually in one wait set.
+class WaitSetDataList
+{
+public:
+  using const_iterator = std::vector<rmw_wait_set_data_t *>::const_iterator;
+
+  void insert(rmw_wait_set_data_t * wait_set_data)
+  {
+    if (std::find(list_.begin(), list_.end(), wait_set_data) == list_.end()) {
+      list_.push_back(wait_set_data);
+    }
+  }
+
+  void erase(rmw_wait_set_data_t * wait_set_data)
+  {
+    auto it = std::find(list_.begin(), list_.end(), wait_set_data);
+    if (it != list_.end()) {
+      *it = list_.back();
+      list_.pop_back();
+    }
+  }
+
+  const_iterator begin() const {return list_.begin();}
+  const_iterator end() const {return list_.end();}
+
+private:
+  std::vector<rmw_wait_set_data_t *> list_;
 };
 }  // namespace rmw_zenoh_cpp
 

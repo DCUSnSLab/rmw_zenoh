@@ -424,7 +424,7 @@ bool SubscriptionData::init()
             sample.get_payload(),
             get_system_time_in_ns(),
             std::move(attachment_data)),
-          std::string(sample.get_keyexpr().as_string_view()));
+          sample.get_keyexpr().as_string_view());
       };
     sub_ = context_impl->session()->ext().declare_advanced_subscriber(
       sub_ke,
@@ -805,7 +805,7 @@ SubscriptionData::create_subscription_endpoint(
           get_system_time_in_ns(),
           std::move(attachment_data),
           std::move(resolved_endpoint_info)),
-        std::string(sample.get_keyexpr().as_string_view()));
+        sample.get_keyexpr().as_string_view());
     };
 
   auto sub = context_impl->session()->ext().declare_advanced_subscriber(
@@ -1090,7 +1090,7 @@ rmw_ret_t SubscriptionData::take_serialized_message(
 ///=============================================================================
 void SubscriptionData::add_new_message(
   std::unique_ptr<SubscriptionData::Message> msg,
-  const std::string & topic_name)
+  std::string_view topic_name)
 {
   std::unique_lock<std::mutex> lock(mutex_);
   if (is_shutdown_) {
@@ -1098,8 +1098,8 @@ void SubscriptionData::add_new_message(
   }
   RMW_ZENOH_ROSIDL_BUFFER_LOG_DEBUG_NAMED(
     "rmw_zenoh_cpp",
-    "[Subscription] add_new_message topic='%s' is_buffer_aware=%d payload_size=%zu",
-    topic_name.c_str(),
+    "[Subscription] add_new_message topic='%.*s' is_buffer_aware=%d payload_size=%zu",
+    static_cast<int>(topic_name.size()), topic_name.data(),
     is_buffer_aware_,
     msg->payload.size());
   const rmw_qos_profile_t adapted_qos_profile = entity_->topic_info().value().qos_;
@@ -1110,9 +1110,9 @@ void SubscriptionData::add_new_message(
     RMW_ZENOH_LOG_DEBUG_NAMED(
       "rmw_zenoh_cpp",
       "Message queue depth of %ld reached, discarding oldest message "
-      "for subscription for %s",
+      "for subscription for %.*s",
       adapted_qos_profile.depth,
-      topic_name.c_str());
+      static_cast<int>(topic_name.size()), topic_name.data());
 
     // If the adapted_qos_profile.depth is 0, the std::move command below will result
     // in UB and the z_drop will segfault. We explicitly set the depth to a minimum of 1

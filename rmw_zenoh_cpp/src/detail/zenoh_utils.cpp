@@ -87,10 +87,18 @@ Payload::Payload(const zenoh::Bytes & bytes)
   if (!slice.has_value()) {
     bytes_ = nullptr;
   } else {
-    if (!slices.next().has_value()) {
+    std::optional<zenoh::Slice> next = slices.next();
+    if (!next.has_value()) {
       bytes_ = Contiguous {slice.value(), bytes.clone()};
     } else {
-      bytes_ = bytes.as_vector();
+      // Gather the slices without zenoh::Bytes::as_vector(), which zero-fills the vector before
+      // copying into it.
+      std::vector<uint8_t> gathered;
+      gathered.reserve(bytes.size());
+      for (; slice.has_value(); slice = std::move(next), next = slices.next()) {
+        gathered.insert(gathered.end(), slice->data, slice->data + slice->len);
+      }
+      bytes_ = std::move(gathered);
     }
   }
 }
