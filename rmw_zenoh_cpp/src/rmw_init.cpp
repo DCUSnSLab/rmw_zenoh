@@ -84,7 +84,9 @@ rmw_init(const rmw_init_options_t * options, rmw_context_t * context)
       }
     });
 
-  if (!rcutils_set_env_overwrite(ZENOH_LOG_ENV_VAR_STR, ZENOH_LOG_WARN_LEVEL_STR, 0)) {
+  // Zenoh warns on every Unix socket connection, since the connecting end has no path.
+  const char * log_level = ZENOH_LOG_WARN_LEVEL_STR ",zenoh_link_unixsock_stream=error";
+  if (!rcutils_set_env_overwrite(ZENOH_LOG_ENV_VAR_STR, log_level, 0)) {
     RMW_SET_ERROR_MSG("Error configuring Zenoh logging.");
     return RMW_RET_ERROR;
   }
